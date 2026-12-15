@@ -1,5 +1,6 @@
+import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import bcrypt from 'bcryptjs';
+import * as bcrypt from 'bcrypt';
 import { DataSource } from 'typeorm';
 import { AppModule } from './app.module';
 import { Event, EventStatus, OrganizerStatus, Role, TicketType, User } from './entities/entities';
@@ -8,7 +9,7 @@ const PASSWORD = 'Password123!';
 const day = 24 * 60 * 60 * 1000;
 
 async function main() {
-  const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error', 'warn'] });
+  const app = await NestFactory.createApplicationContext(AppModule);
   const ds = app.get(DataSource);
   const users = ds.getRepository(User);
   const events = ds.getRepository(Event);
@@ -46,7 +47,7 @@ async function main() {
       }
     }
   }
-  console.log(`Seeded. Demo password for all users: ${PASSWORD}`);
+  new Logger('Seed').log(`Seeded. Demo password for all users: ${PASSWORD}`);
   await app.close();
 }
-main().catch((e) => { console.error(e); process.exit(1); });
+main().catch((e) => { new Logger('Seed').error(e); process.exit(1); });

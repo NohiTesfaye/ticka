@@ -1,13 +1,20 @@
-import { BadRequestException, Body, Controller, ForbiddenException, HttpCode, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, HttpCode, Post, UsePipes, ValidationPipe } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsUUID } from 'class-validator';
+import { SkipThrottle } from '@nestjs/throttler';
+import { IsOptional, IsString, IsUUID } from 'class-validator';
 import { Repository } from 'typeorm';
 import { AuthUser, CurrentUser, Public, Roles } from '../common/decorators';
 import { Order, ProviderName, Role } from '../entities/entities';
 import { PaymentsService } from './payments.service';
 
 class MockConfirmDto { @IsUUID() orderId: string; }
+
+// Chapa sends many extra fields. We only read tx_ref, so for THIS route unknown fields are stripped, not rejected.
+class ChapaWebhookDto {
+  @IsOptional() @IsString() tx_ref?: string;
+  @IsOptional() @IsString() trx_ref?: string;
+}
 
 @ApiTags('payments')
 @Controller('payments')
@@ -23,9 +30,10 @@ export class PaymentsController {
     return this.payments.confirm(order.paymentRef, { mock: true });
   }
 
-  @Public() @Post('chapa/webhook') @HttpCode(200)
-  async chapaWebhook(@Body() body: any) {
-    const txRef: string = body?.tx_ref ?? body?.trx_ref;
+  @Public() @SkipThrottle() @Post('chapa/webhook') @HttpCode(200)
+  @UsePipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: false, transform: true }))
+  async chapaWebhook(@Body() body: ChapaWebhookDto) {
+    const txRef = body.tx_ref ?? body.trx_ref;
     if (!txRef) throw new BadRequestException('Missing tx_ref');
     const { success, raw } = await this.payments.provider.verify(txRef);
     if (!success) return { ok: false }; // not paid (yet) — do not issue tickets

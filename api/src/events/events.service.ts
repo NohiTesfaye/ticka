@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AuthUser } from '../common/decorators';
 import { Event, EventStatus, OrganizerStatus, Ticket, TicketStatus, TicketType, User } from '../entities/entities';
+import { UploadsService } from '../uploads/uploads.service';
 import { CreateEventDto, ListEventsDto, UpdateEventDto } from './dto/event.dto';
 
 @Injectable()
@@ -11,6 +12,7 @@ export class EventsService {
     @InjectRepository(Event) private events: Repository<Event>,
     @InjectRepository(Ticket) private tickets: Repository<Ticket>,
     @InjectRepository(User) private users: Repository<User>,
+    private uploads: UploadsService,
   ) {}
 
   async list(q: ListEventsDto) {
@@ -72,7 +74,7 @@ export class EventsService {
     const endsAt = new Date(dto.endsAt);
     this.checkDates(startsAt, endsAt);
     return this.events.save(
-      this.events.create({ ...dto, startsAt, endsAt, imageUrl: dto.imageUrl ?? null, organizerId: user.id, status: EventStatus.DRAFT }),
+      this.events.create({ ...dto, startsAt, endsAt, imageUrl: null, organizerId: user.id, status: EventStatus.DRAFT }),
     );
   }
 
@@ -87,6 +89,17 @@ export class EventsService {
     // a published event stays published; only DRAFT <-> PENDING moves are allowed here
     if (status && ev.status !== EventStatus.PUBLISHED) ev.status = status;
     return this.events.save(ev);
+  }
+
+  /** Replace the event poster. Ownership first, then the (expensive) image work. */
+  async setImage(user: AuthUser, id: string, file: Express.Multer.File | undefined) {
+    if (!file) throw new BadRequestException('Attach an image in the "file" field');
+    const ev = await this.assertOwner(id, user);
+    const previous = ev.imageUrl;
+    ev.imageUrl = await this.uploads.saveImage(file.buffer);
+    const saved = await this.events.save(ev);
+    await this.uploads.remove(previous);
+    return saved;
   }
 
   async cancel(user: AuthUser, id: string) {

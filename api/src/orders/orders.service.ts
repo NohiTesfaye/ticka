@@ -7,6 +7,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, LessThan, Repository } from 'typeorm';
 import { EventStatus, Order, OrderItem, OrderStatus, Payment, TicketType, User } from '../entities/entities';
 import { PaymentsService } from '../payments/payments.service';
+import { StockGateway } from '../realtime/stock.gateway';
 import { CreateOrderDto } from './dto/order.dto';
 
 @Injectable()
@@ -18,6 +19,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     @InjectRepository(Order) private orders: Repository<Order>,
     @InjectRepository(User) private users: Repository<User>,
     private payments: PaymentsService,
+    private stock: StockGateway,
     private ds: DataSource,
     private cfg: ConfigService,
   ) {}
@@ -64,6 +66,8 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       return saved;
     });
 
+    this.publishStock([...merged.keys()]); // seats just got reserved => push new numbers to watchers
+
     try {
       const user = await this.users.findOneByOrFail({ id: userId });
       const payment = await this.payments.start(order, user);
@@ -94,10 +98,12 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
 
   /** Give reserved stock back and close a still-PENDING order. */
   async release(orderId: string, status: OrderStatus.FAILED | OrderStatus.EXPIRED) {
+    let released: string[] = [];
     await this.ds.transaction(async (m) => {
       const order = await m.findOne(Order, { where: { id: orderId }, lock: { mode: 'pessimistic_write' } });
       if (!order || order.status !== OrderStatus.PENDING) return; // already paid / closed
       const items = await m.find(OrderItem, { where: { orderId } });
+      released = items.map((i) => i.ticketTypeId);
       for (const it of items) {
         await m
           .createQueryBuilder()
@@ -110,6 +116,12 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       await m.save(order);
       await m.update(Payment, { orderId }, { status: 'FAILED' });
     });
+    this.publishStock(released); // seats are back on sale
+  }
+
+  /** Fire-and-forget: a failed broadcast must never fail a purchase. */
+  private publishStock(ticketTypeIds: string[]) {
+    this.stock.publishForTicketTypes(ticketTypeIds).catch((e) => this.log.warn(`stock broadcast failed: ${e.message}`));
   }
 
   async expireStale() {

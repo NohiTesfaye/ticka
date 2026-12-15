@@ -109,7 +109,7 @@ export class Payment {
   @Column({ type: 'varchar' }) provider: ProviderName;
   @Column({ unique: true }) txRef: string;
   @Column({ type: 'varchar', default: 'PENDING' }) status: string; // PENDING | SUCCESS | FAILED
-  @Column({ type: 'jsonb', nullable: true }) rawPayload: any;
+  @Column({ type: 'jsonb', nullable: true }) rawPayload: Record<string, unknown> | null;
   @CreateDateColumn() createdAt: Date;
 }
 

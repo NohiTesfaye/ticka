@@ -1,7 +1,9 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser, Public, Roles } from '../common/decorators';
 import { Role } from '../entities/entities';
+import { imageUploadOptions } from '../uploads/uploads.constants';
 import { CreateEventDto, ListEventsDto, UpdateEventDto } from './dto/event.dto';
 import { EventsService } from './events.service';
 
@@ -25,6 +27,19 @@ export class EventsController {
   @Roles(Role.ORGANIZER) @Patch(':id')
   update(@CurrentUser() u: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateEventDto) {
     return this.events.update(u, id, dto);
+  }
+
+  // Guards run BEFORE the file interceptor, so anonymous users can't even push bytes at this route
+  @Roles(Role.ORGANIZER) @Post(':id/image')
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } } })
+  @UseInterceptors(FileInterceptor('file', imageUploadOptions))
+  uploadImage(
+    @CurrentUser() u: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    return this.events.setImage(u, id, file);
   }
 
   @Roles(Role.ORGANIZER) @Delete(':id')

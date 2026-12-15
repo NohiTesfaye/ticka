@@ -1,13 +1,21 @@
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
+import helmet from 'helmet';
 import { AppModule } from './app.module';
+import { UPLOAD_DIR } from './uploads/uploads.constants';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
-  app.setGlobalPrefix('api');
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+
+  // We sit behind the Next.js proxy: trust ONE hop so req.ip (used by the rate limiter) is the real client
+  app.set('trust proxy', 1);
+  app.use(helmet());
   app.use(cookieParser());
+  app.setGlobalPrefix('api');
+  app.useStaticAssets(UPLOAD_DIR, { prefix: '/api/uploads/', maxAge: '7d', index: false });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
   app.enableCors({ origin: process.env.WEB_URL ?? 'http://localhost:3000', credentials: true });
 

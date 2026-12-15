@@ -5,11 +5,15 @@ import { ProviderName } from '../entities/entities';
 export interface InitiateInput {
   txRef: string; amount: number; email: string; name: string; orderId: string;
 }
+export type RawResponse = Record<string, unknown>;
 export interface PaymentProvider {
   readonly name: ProviderName;
-  initiate(i: InitiateInput): Promise<{ checkoutUrl?: string; raw?: any }>;
-  verify(txRef: string): Promise<{ success: boolean; raw: any }>;
+  initiate(i: InitiateInput): Promise<{ checkoutUrl?: string; raw?: RawResponse }>;
+  verify(txRef: string): Promise<{ success: boolean; raw: RawResponse }>;
 }
+
+interface ChapaInitResponse { status?: string; data?: { checkout_url?: string } }
+interface ChapaVerifyResponse { status?: string; data?: { status?: string } }
 export const PAYMENT_PROVIDER = 'PAYMENT_PROVIDER';
 
 @Injectable()
@@ -46,18 +50,18 @@ export class ChapaProvider implements PaymentProvider {
         return_url: `${this.cfg.get('WEB_URL', 'http://localhost:3000')}/dashboard/attendee/tickets`,
       }),
     });
-    const data: any = await res.json().catch(() => ({}));
-    if (!res.ok || data?.status !== 'success') {
+    const data = (await res.json().catch(() => ({}))) as ChapaInitResponse;
+    if (!res.ok || data?.status !== 'success' || !data.data?.checkout_url) {
       this.log.error(`initialize failed: ${JSON.stringify(data)}`);
       throw new Error('Chapa initialize failed');
     }
-    return { checkoutUrl: data.data.checkout_url as string, raw: data };
+    return { checkoutUrl: data.data.checkout_url, raw: data as RawResponse };
   }
 
   // Never trust the webhook body: ask Chapa directly whether this tx_ref is paid
   async verify(txRef: string) {
     const res = await fetch(`${this.base}/transaction/verify/${encodeURIComponent(txRef)}`, { headers: this.headers });
-    const data: any = await res.json().catch(() => ({}));
-    return { success: res.ok && data?.status === 'success' && data?.data?.status === 'success', raw: data };
+    const data = (await res.json().catch(() => ({}))) as ChapaVerifyResponse;
+    return { success: res.ok && data?.status === 'success' && data?.data?.status === 'success', raw: data as RawResponse };
   }
 }

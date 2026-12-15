@@ -10,6 +10,16 @@ const isServer = typeof window === 'undefined';
 // Server components hit the API directly; the browser goes through the Next.js /api proxy.
 const BASE = isServer ? `${process.env.API_INTERNAL_URL ?? 'http://localhost:3001'}/api` : '/api';
 
+// The API answers every error with { statusCode, error, message, errors?, requestId, ... }
+async function parse<T>(res: Response): Promise<T> {
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const msg = data?.errors?.length ? data.errors.join(', ') : data?.message ?? res.statusText;
+    throw new ApiError(msg, res.status);
+  }
+  return data as T;
+}
+
 export async function api<T = any>(path: string, init: RequestInit & { next?: any } = {}): Promise<T> {
   const res = await fetch(BASE + path, {
     credentials: 'include',
@@ -17,12 +27,15 @@ export async function api<T = any>(path: string, init: RequestInit & { next?: an
     ...init,
     headers: { 'Content-Type': 'application/json', ...(init.headers ?? {}) },
   });
-  const data = await res.json().catch(() => null);
-  if (!res.ok) {
-    const msg = Array.isArray(data?.message) ? data.message.join(', ') : data?.message ?? res.statusText;
-    throw new ApiError(msg, res.status);
-  }
-  return data as T;
+  return parse<T>(res);
+}
+
+/** multipart upload: do NOT set Content-Type, the browser adds the boundary itself */
+export async function upload<T = any>(path: string, file: File, field = 'file'): Promise<T> {
+  const body = new FormData();
+  body.append(field, file);
+  const res = await fetch(BASE + path, { method: 'POST', body, credentials: 'include' });
+  return parse<T>(res);
 }
 
 export const post = <T = any>(path: string, body?: unknown) =>

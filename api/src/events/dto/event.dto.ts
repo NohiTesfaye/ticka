@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsDateString, IsIn, IsInt, IsOptional, IsString, IsUrl, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { IsDateString, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { EventStatus } from '../../entities/entities';
 
 export class CreateEventDto {
@@ -10,7 +10,6 @@ export class CreateEventDto {
   @ApiProperty() @IsString() @MinLength(2) city: string;
   @ApiProperty() @IsDateString() startsAt: string;
   @ApiProperty() @IsDateString() endsAt: string;
-  @ApiPropertyOptional() @IsOptional() @IsUrl() imageUrl?: string;
 }
 
 export class UpdateEventDto extends PartialType(CreateEventDto) {

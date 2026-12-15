@@ -3,11 +3,13 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ApiError, del, errMsg, money, post } from '@/lib/api';
 import type { OrderT, TicketType } from '@/lib/types';
+import { useLiveStock } from './useLiveStock';
 
 interface Created { order: OrderT; payment: { provider: string; checkoutUrl: string | null } }
 
-export default function BuyPanel({ eventId, types }: { eventId: string; types: TicketType[] }) {
+export default function BuyPanel({ eventId, types: initialTypes }: { eventId: string; types: TicketType[] }) {
   const router = useRouter();
+  const { types, live } = useLiveStock(eventId, initialTypes);
   const [qty, setQty] = useState<Record<string, number>>({});
   const [created, setCreated] = useState<Created | null>(null);
   const [busy, setBusy] = useState(false);
@@ -64,7 +66,12 @@ export default function BuyPanel({ eventId, types }: { eventId: string; types: T
 
   return (
     <div className="card space-y-4">
-      <h3 className="font-semibold">Tickets</h3>
+      <div className="flex items-center justify-between">
+        <h3 className="font-semibold">Tickets</h3>
+        <span className={`text-xs ${live ? 'text-green-600' : 'text-gray-400'}`} title="Seat counts update instantly">
+          {live ? '● live' : '○ offline'}
+        </span>
+      </div>
       {types.length === 0 && <p className="text-sm text-gray-500">No tickets on sale yet.</p>}
       {types.map((t) => {
         const left = t.quantityTotal - t.quantitySold;

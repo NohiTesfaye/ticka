@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { Order, OrderStatus, Payment, User } from '../entities/entities';
 import { TicketsService } from '../tickets/tickets.service';
-import { PAYMENT_PROVIDER, PaymentProvider } from './providers';
+import { PAYMENT_PROVIDER, PaymentProvider, RawResponse } from './providers';
 
 @Injectable()
 export class PaymentsService {
@@ -35,7 +35,7 @@ export class PaymentsService {
   }
 
   /** Mark order PAID and issue tickets — idempotent, safe to call twice (webhook retries). */
-  async confirm(txRef: string, raw?: any) {
+  async confirm(txRef: string, raw?: RawResponse) {
     return this.ds.transaction(async (m) => {
       const payment = await m.findOne(Payment, { where: { txRef } });
       if (!payment) throw new NotFoundException('Unknown payment');
